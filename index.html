@@ -76,7 +76,7 @@ header span{color:var(--mute);font-size:15px}
    <label>Participant name<input id="person" type="text" autocomplete="name" required></label>
    <label>Company email<input id="email" type="email" autocomplete="email" required></label>
    <p class="date">Exam date: <b id="examDate"></b></p>
-   <p class="note">Your answers save automatically in this browser, so you can close the page and continue later on the same device. To switch devices, download a draft and import it on the other one. Use a private device, and clear the draft on shared ones. Final export requires all 100 answers.</p>
+   <p class="note">Your answers save automatically in this browser, so you can close the page and continue later on the same device. To switch devices, download a draft and import it on the other one. Use a private device, and clear the draft on shared ones. When you finish, click Submit answers at the bottom of the page.</p>
   </div>
  </div>
  <div class="acts"><button type="button" class="sec" id="backup">Download draft</button><button type="button" class="sec" id="restore">Import draft</button><input type="file" id="draftFile" accept=".json,application/json" hidden><button type="button" class="sec" id="clearDraft">Clear saved draft</button><span class="st" id="draftSt" role="status"></span></div>
@@ -129,11 +129,12 @@ header span{color:var(--mute);font-size:15px}
 <style>
 .final{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .final h2{font-size:18px;font-weight:700}.final p{margin:4px 0 0;font-size:14px;color:var(--mute)}
-.final button{min-height:48px;padding:0 24px;font-size:15.5px}
-#msg{margin:14px 0 0;font-size:14.5px;color:var(--ink)}#msg:empty{display:none}
+.final button{min-height:48px;padding:0 22px;font-size:15.5px}
+#msg{margin:14px 0 0;font-size:14.5px;color:var(--ink)}#msg:empty{display:none}#msg a{color:var(--teal);font-weight:600}
+#msg.ok{background:var(--tint);border-radius:10px;padding:12px 14px}#msg.err{background:var(--warn);border-radius:10px;padding:12px 14px}
 </style>
 <article class="card" id="submitCard">
- <div class="final"><div><h2>Finish and export</h2><p>Downloads your answers as a JSON file (for importing) and a read-only HTML copy.</p></div><button type="button" id="submit">Download completed answers</button></div>
+ <div class="final"><div><h2>Finish and submit</h2><p>Submit your answers to your evaluator. You can also download a copy for your records.</p></div><div class="row"><button type="button" class="sec" id="submit">Download completed answers</button><button type="button" id="send">Submit answers</button></div></div>
  <p id="msg" role="status"></p>
 </article>
 </div>
@@ -185,9 +186,9 @@ function onAnswer(e){const t=e.target,id=t.name;if(!Q[id]||!me)return;ensureStar
  const qd=$('q-'+id);qd&&qd.classList.remove('miss');
  if(Q[id].k==='w'){me.answers[id]=t.value;const c=$('c-'+id);if(c)c.textContent=t.value.length.toLocaleString()+' / 12,000';saveMe(1200)}
  else{me.answers[id]=[...document.getElementsByName(id)].filter(x=>x.checked).map(x=>x.value);saveMe(200)}
- progress()}
+ progress();syncSoon()}
 $('exam').addEventListener('input',onAnswer);$('exam').addEventListener('change',onAnswer);
-for(const f of ['person','email'])$(f).addEventListener('input',()=>{if(!me)return;ensureStarted();me[f==='person'?'name':'email']=$(f).value.trim();saveMe(1000)});
+for(const f of ['person','email'])$(f).addEventListener('input',()=>{if(!me)return;ensureStarted();me[f==='person'?'name':'email']=$(f).value.trim();saveMe(1000);syncSoon()});
 $('jump').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b)$('sec-'+b.dataset.i).scrollIntoView({block:'start'})});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&me&&me.startedAt)saveMe(0)});window.addEventListener('pagehide',()=>{if(me&&me.startedAt)saveMe(0)});
 
@@ -253,21 +254,48 @@ $('draftFile').addEventListener('change',async()=>{const f=$('draftFile').files[
 
 $('clearDraft').addEventListener('click',()=>{if(!me)return;
  ask('Delete your saved draft and clear the form?','All your answers will be removed. Download a draft first if you may need them.','Delete and clear',()=>{
-  me=blank();renderExam();try{localStorage.removeItem(KEY)}catch(e){}dst('Draft cleared.');$('saveSt').textContent='Answers save automatically on this device'})});
+  me=blank();renderExam();st('');$('send').textContent='Submit answers';try{localStorage.removeItem(KEY)}catch(e){}dst('Draft cleared.');$('saveSt').textContent='Answers save automatically on this device'})});
 
-$('submit').addEventListener('click',async()=>{$('msg').textContent='';if(!me)return;
- const st=t=>{$('msg').textContent=t};
- if(!me.name){st('Enter your participant name before final export.');$('person').scrollIntoView({block:'center'});$('person').focus();return}
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(me.email||'')){st('Enter a valid company email before final export.');$('email').scrollIntoView({block:'center'});$('email').focus();return}
+const st=(t,cls)=>{const m=$('msg');m.className=cls||'';m.textContent=t};
+const DOMAIN='@resimpli.com';
+function ready(verb){st('');if(!me)return false;
+ if(!me.name){st(`Enter your participant name before ${verb}.`,'err');$('person').scrollIntoView({block:'center'});$('person').focus();return false}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(me.email||'')){st(`Enter a valid company email before ${verb}.`,'err');$('email').scrollIntoView({block:'center'});$('email').focus();return false}
  const missing=IDS.filter(i=>!answered(me.answers[i]));
  if(missing.length){for(const i of missing)$('q-'+i).classList.add('miss');const g=missing[0];
-  st(`Complete ${g} before final export. ${missing.length} question${missing.length>1?'s are':' is'} still unanswered (highlighted). You can download a partial draft at any time.`);
-  $('q-'+g).scrollIntoView({block:'center'});document.getElementsByName(g)[0].focus({preventScroll:true});return}
+  st(`Complete ${g} before ${verb}. ${missing.length} question${missing.length>1?'s are':' is'} still unanswered (highlighted). You can download a partial draft at any time.`,'err');
+  $('q-'+g).scrollIntoView({block:'center'});document.getElementsByName(g)[0].focus({preventScroll:true});return false}
+ return true}
+
+/* ---------- submissions to the evaluators' Google Sheet ---------- */
+const ENDPOINT='https://script.google.com/macros/s/AKfycbxxZWL49jBzvJy7prP1oMenwry5HF5RtPQ532wzK3xBKYjQVvX5COm7UGf7HJ2Yo1m87g/exec';
+const payload=action=>({action,exam:'CORE-001',version:'2.1',form:'A',name:me.name||'',email:(me.email||'').toLowerCase(),examDate:me.startDate||today(),startedAt:me.startedAt||'',completed:me.completedAt||'',answers:Object.fromEntries(IDS.filter(i=>answered(me.answers[i])).map(i=>[i,me.answers[i]]))});
+async function post(action){const r=await fetch(ENDPOINT,{method:'POST',body:JSON.stringify(payload(action))});const j=await r.json();if(!j.ok)throw Error(j.error||'Submission failed.');return j}
+let syncT,syncDirty=false;
+const canSync=()=>me&&me.name&&(me.email||'').toLowerCase().endsWith(DOMAIN)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(me.email);
+function syncSoon(){syncDirty=true;clearTimeout(syncT);syncT=setTimeout(syncNow,15000)}
+function syncNow(){clearTimeout(syncT);if(!syncDirty||!canSync())return;syncDirty=false;post('progress').catch(()=>{syncDirty=true})}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&syncDirty&&canSync()){syncDirty=false;try{navigator.sendBeacon(ENDPOINT,new Blob([JSON.stringify(payload('progress'))],{type:'text/plain'}))}catch(e){}}});
+
+function showSubmitted(){if(!me.submittedAt)return;const m=$('msg');m.className='ok';m.textContent='';
+ m.append(`Submitted ${new Date(me.submittedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}. Your answers were sent to your evaluator. `);
+ if(/^https:\/\/script\.google\.com\//.test(me.reportUrl||'')){const a=document.createElement('a');a.href=me.reportUrl;a.target='_blank';a.rel='noopener';a.textContent='View your report';m.append(a)}
+ $('send').textContent='Submit again'}
+
+$('send').addEventListener('click',async()=>{if(!ready('submitting'))return;
+ if(!me.email.toLowerCase().endsWith(DOMAIN)){st(`Use your ${DOMAIN} email to submit.`,'err');$('email').scrollIntoView({block:'center'});$('email').focus();return}
+ const b=$('send');b.disabled=true;b.textContent='Submitting…';
+ me.completedAt=new Date().toISOString();
+ try{const j=await post('submit');me.status='complete';me.submittedAt=new Date().toISOString();me.reportUrl=j.reportUrl||'';syncDirty=false;saveMe(0);showSubmitted()}
+ catch(e){st(`Could not submit: ${e.message&&e.message!=='Failed to fetch'?e.message:'check your connection and try again'}. Your answers are still saved on this device. You can also use Download completed answers and send the files to your evaluator.`,'err');b.textContent='Submit answers'}
+ finally{b.disabled=false}});
+
+$('submit').addEventListener('click',async()=>{if(!ready('downloading'))return;
  const done=new Date().toISOString(),d={...snapshot('complete'),completed:done},base='REsimpli_CORE001_v2.1_responses_'+slug(me.name);
  try{dlFile(base+'.json',JSON.stringify(d,null,2),'application/json');await new Promise(r=>setTimeout(r,400));dlFile(base+'.html',report(d),'text/html')}
- catch(e){st('Could not download the files. Try again.');return}
- me.status='complete';me.completedAt=done;saveMe(0);
- st('Downloaded 2 files: the .json (for importing) and a read-only .html copy. Send them only to your assigned evaluator. If only one file appears, allow multiple downloads for this site in your browser and click again.')});
+ catch(e){st('Could not download the files. Try again.','err');return}
+ me.completedAt=me.completedAt||done;saveMe(0);
+ st('Downloaded 2 files: the .json (for importing) and a read-only .html copy. If only one file appears, allow multiple downloads for this site in your browser and click again.'+(me.submittedAt?'':' To send your answers to your evaluator, click Submit answers.'),'ok')});
 
 /* ---------- boot ---------- */
 saveMe=saver(()=>{me.updatedAt=new Date().toISOString();me.answered=count();return me},t=>{$('saveSt').textContent=t});
@@ -276,6 +304,7 @@ try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.answers&&typeo
 if(!me)me=blank();
 $('loadMsg').hidden=true;$('v-take').hidden=false;renderExam();
 $('saveSt').textContent=restored&&count()?'Restored your saved draft':'Answers save automatically on this device';
+showSubmitted();
 }
 </script>
 </body>
