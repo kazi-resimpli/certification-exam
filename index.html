@@ -114,7 +114,8 @@ header span{color:var(--mute);font-size:15px}
 .choice:hover{border-color:#a9cbc5;background:var(--tint2)}
 .choice input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
 .chip{flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid #b7cbc7;display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--mute);margin-top:-1px}
-.choice.m .chip{border-radius:6px}
+.choice.m .chip{width:20px;height:20px;border-radius:5px;margin:2px 2px 0}
+.choice.m:has(input:checked) .chip::after{content:"";width:5px;height:10px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
 .choice:has(input:checked){border-color:var(--teal);background:var(--tint)}
 .choice:has(input:checked) .chip{background:var(--teal);border-color:var(--teal);color:#fff}
 .choice:has(input:focus-visible){outline:3px solid #7cc4bc;outline-offset:2px}
@@ -166,7 +167,7 @@ const secDone=i=>S[i].q.filter(q=>answered(me.answers[q.id])).length;
 
 function qHTML(q){const v=me.answers[q.id];let body;
  if(q.k==='w')body=`<textarea aria-label="${q.id} response" maxlength="12000" name="${q.id}" placeholder="Explain your reasoning and recommended next steps…">${esc(v||'')}</textarea><div class="cnt" id="c-${q.id}">${(v||'').length.toLocaleString()} / 12,000</div>`;
- else body=`<div class="opts">`+q.o.map((o,i)=>`<label class="choice${q.k==='m'?' m':''}"><input name="${q.id}" type="${q.k==='m'?'checkbox':'radio'}" value="${L[i]}"${(v||[]).includes(L[i])?' checked':''}/><span class="chip" aria-hidden="true">${L[i]}</span><span>${esc(o)}</span></label>`).join('')+`</div>`;
+ else body=`<div class="opts">`+q.o.map((o,i)=>`<label class="choice${q.k==='m'?' m':''}"><input name="${q.id}" type="${q.k==='m'?'checkbox':'radio'}" value="${L[i]}"${(v||[]).includes(L[i])?' checked':''}/><span class="chip" aria-hidden="true">${q.k==='m'?'':L[i]}</span><span>${esc(o)}</span></label>`).join('')+`</div>`;
  return `<div class="question" id="q-${q.id}"><div class="qn">${q.n}.</div><div><div class="qmeta">${q.id} · ${q.p} points${q.k==='w'?' <i>Written response</i>':''}</div><h3>${esc(q.t)}</h3>${body}</div></div>`}
 
 function renderExam(){
@@ -284,11 +285,11 @@ function showSubmitted(){if(!me.submittedAt)return;const m=$('msg');m.className=
 
 $('send').addEventListener('click',async()=>{if(!ready('submitting'))return;
  if(!me.email.toLowerCase().endsWith(DOMAIN)){st(`Use your ${DOMAIN} email to submit.`,'err');$('email').scrollIntoView({block:'center'});$('email').focus();return}
- const b=$('send');b.disabled=true;b.textContent='Submitting…';
+ const b=$('send');b.disabled=true;b.textContent='Submitting…';const slow=setTimeout(()=>st('Still submitting. This can take up to a minute, so keep this page open.','ok'),10000);
  me.completedAt=new Date().toISOString();
  try{const j=await post('submit');me.status='complete';me.submittedAt=new Date().toISOString();me.reportUrl=j.reportUrl||'';syncDirty=false;saveMe(0);showSubmitted()}
  catch(e){st(`Could not submit: ${e.message&&e.message!=='Failed to fetch'?e.message:'check your connection and try again'}. Your answers are still saved on this device. You can also use Download completed answers and send the files to your evaluator.`,'err');b.textContent='Submit answers'}
- finally{b.disabled=false}});
+ finally{clearTimeout(slow);b.disabled=false}});
 
 $('submit').addEventListener('click',async()=>{if(!ready('downloading'))return;
  const done=new Date().toISOString(),d={...snapshot('complete'),completed:done},base='REsimpli_CORE001_v2.1_responses_'+slug(me.name);
